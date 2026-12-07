@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f4d33"/><stop offset="1" stop-color="#0b1a12"/></linearGradient><linearGradient id="l" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#5fbf73"/><stop offset="1" stop-color="#b6ecb0"/></linearGradient></defs>
-<rect width="512" height="512" fill="url(#b)"/>
-<path d="M130 400 C 110 250 220 120 400 110 C 410 290 300 400 130 400 Z" fill="url(#l)"/>
-<path d="M130 400 C 210 320 290 230 370 145" fill="none" stroke="#1f4d33" stroke-width="12" stroke-linecap="round"/>
-<path d="M220 300 L 200 230 M270 250 L 260 185 M220 300 L 290 310 M270 250 L 335 255" fill="none" stroke="#1f4d33" stroke-width="8" stroke-linecap="round"/>
-</svg>

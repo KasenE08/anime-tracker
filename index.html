@@ -5,22 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Anime Tracker">
-<meta name="theme-color" content="#0b1020">
+<meta name="theme-color" content="#ffffff">
 <title>Anime Tracker</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" id="touch-icon" href="icons/midnight-180.png">
-<link rel="icon" id="fav-icon" type="image/png" href="icons/midnight-192.png">
+<link rel="apple-touch-icon" href="icons/manga-180.png">
+<link rel="icon" type="image/png" href="icons/manga-192.png">
+<link rel="preconnect" href="https://s4.anilist.co" crossorigin>
 <link rel="stylesheet" href="css/app.css">
-<script>
-  // Apply the saved layout before first paint so there is no flash of the wrong theme.
-  document.documentElement.dataset.layout = localStorage.getItem('at.layout') || 'midnight';
-</script>
 </head>
 <body>
-  <div class="bg-art" aria-hidden="true"></div>
-
   <header class="topbar">
     <div class="brand">
       <h1>Anime Tracker</h1>
@@ -31,9 +26,6 @@
       <div class="count" data-status="watched"><span class="dot"></span><span class="n">0</span><span class="lbl">Watched</span></div>
       <div class="count" data-status="progress"><span class="dot"></span><span class="n">0</span><span class="lbl">In progress</span></div>
       <div class="count" data-status="never"><span class="dot"></span><span class="n">0</span><span class="lbl">Never seen</span></div>
-    </div>
-    <div class="meter" id="meter" aria-hidden="true">
-      <span data-status="watched"></span><span data-status="progress"></span><span data-status="never"></span>
     </div>
 
     <div class="toolbar">
@@ -50,24 +42,11 @@
     </div>
   </header>
 
-  <main class="grid" id="grid" aria-label="Anime"></main>
+  <main class="grid" id="grid" aria-label="Anime" aria-busy="true"></main>
+  <div class="loading" id="loading">Loading catalog…</div>
+  <div class="sentinel" id="sentinel" aria-hidden="true"></div>
 
   <div class="menu" id="status-menu" role="menu" hidden></div>
-
-  <!-- Phase 1 only: layout switcher -->
-  <button class="switcher-fab" id="switcher-fab" type="button" aria-label="Switch layout">
-    <img id="fab-icon" alt="">
-    <span id="fab-label">1</span>
-  </button>
-  <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
-  <section class="sheet" id="sheet" aria-label="Layouts" hidden>
-    <div class="sheet-grip"></div>
-    <div class="sheet-head">
-      <h2>Layouts</h2>
-      <p>Phase 1 preview with placeholder data. Tap a layout to try it.</p>
-    </div>
-    <ol class="layout-list" id="layout-list"></ol>
-  </section>
 
   <script type="module" src="js/app.js"></script>
 </body>

@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/phase1.test.mjs",
+    "test": "node tests/catalog.test.mjs && node tests/app.test.mjs",
+    "fetch": "node --no-warnings tools/fetch-anilist.mjs",
+    "build": "node tools/build-catalog.mjs",
     "icons": "node tools/build-icons.mjs",
     "screenshots": "node tools/screenshots.mjs"
   }
