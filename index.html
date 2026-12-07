@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Anime Tracker">
+<meta name="theme-color" content="#0b1020">
+<title>Anime Tracker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" id="touch-icon" href="icons/midnight-180.png">
+<link rel="icon" id="fav-icon" type="image/png" href="icons/midnight-192.png">
+<link rel="stylesheet" href="css/app.css">
+<script>
+  // Apply the saved layout before first paint so there is no flash of the wrong theme.
+  document.documentElement.dataset.layout = localStorage.getItem('at.layout') || 'midnight';
+</script>
+</head>
+<body>
+  <div class="bg-art" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <h1>Anime Tracker</h1>
+      <span class="total" id="total"></span>
+    </div>
+
+    <div class="counts" id="counts">
+      <div class="count" data-status="watched"><span class="dot"></span><span class="n">0</span><span class="lbl">Watched</span></div>
+      <div class="count" data-status="progress"><span class="dot"></span><span class="n">0</span><span class="lbl">In progress</span></div>
+      <div class="count" data-status="never"><span class="dot"></span><span class="n">0</span><span class="lbl">Never seen</span></div>
+    </div>
+    <div class="meter" id="meter" aria-hidden="true">
+      <span data-status="watched"></span><span data-status="progress"></span><span data-status="never"></span>
+    </div>
+
+    <div class="toolbar">
+      <label class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" placeholder="Search titles" autocomplete="off" autocorrect="off" spellcheck="false" disabled>
+      </label>
+      <button class="tool" type="button" aria-label="Sort" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg>
+      </button>
+      <button class="tool" type="button" aria-label="Filter" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="grid" id="grid" aria-label="Anime"></main>
+
+  <div class="menu" id="status-menu" role="menu" hidden></div>
+
+  <!-- Phase 1 only: layout switcher -->
+  <button class="switcher-fab" id="switcher-fab" type="button" aria-label="Switch layout">
+    <img id="fab-icon" alt="">
+    <span id="fab-label">1</span>
+  </button>
+  <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+  <section class="sheet" id="sheet" aria-label="Layouts" hidden>
+    <div class="sheet-grip"></div>
+    <div class="sheet-head">
+      <h2>Layouts</h2>
+      <p>Phase 1 preview with placeholder data. Tap a layout to try it.</p>
+    </div>
+    <ol class="layout-list" id="layout-list"></ol>
+  </section>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

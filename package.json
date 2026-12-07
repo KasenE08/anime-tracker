@@ -1,0 +1,10 @@
+{
+  "name": "anime-tracker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/phase1.test.mjs",
+    "icons": "node tools/build-icons.mjs",
+    "screenshots": "node tools/screenshots.mjs"
+  }
+}
