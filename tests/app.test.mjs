@@ -69,7 +69,7 @@ try {
   const first = await page.$$eval('.card', cs => cs.length);
   check('first batch renders quickly (not all cards at once)', first > 0 && first < n);
   const titles = await page.$$eval('.card-title', ts => ts.map(t => t.textContent));
-  const sorted = [...titles].sort(new Intl.Collator('en', { sensitivity: 'base', numeric: true }).compare);
+  const sorted = [...titles].sort(new Intl.Collator('en', { sensitivity: 'base', numeric: true, ignorePunctuation: true }).compare);
   check('default sort A-Z within Never seen', titles.join('|') === sorted.join('|'));
 
   // English title with romaji fallback.
@@ -121,15 +121,19 @@ try {
   check(`more columns in landscape (got ${l.cols})`, l.cols >= 6);
   check('landscape: pill labels not clipped', l.pillClipped === 0);
   check('landscape: no sideways scrolling', !l.hOverflow);
+  const bar = await lp.evaluate(() => ({ h: document.querySelector('.topbar').offsetHeight, search: document.querySelector('.search').offsetWidth }));
+  check(`landscape: top bar is one short row (${bar.h}px)`, bar.h < 70);
+  check(`landscape: search box is usable width (${bar.search}px)`, bar.search >= 200);
   await land.close();
 
-  console.log('Offline');
+  check('no console errors or failed requests', errors.length === 0, errors.slice(0, 5).join(' | '));
+
+  console.log('Offline'); // last, since uncached covers fail while offline
   await ctx.setOffline(true);
   await page.reload();
   check('app and catalog load offline', await page.waitForSelector('.card', { timeout: 8000 }).then(() => true, () => false));
   await ctx.setOffline(false);
 
-  check('no console errors or failed requests', errors.length === 0, errors.slice(0, 5).join(' | '));
 } finally {
   await browser.close();
   server.kill();

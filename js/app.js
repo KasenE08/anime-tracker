@@ -31,7 +31,8 @@ async function loadCatalog() {
 const coverUrl = path => (!path ? '' : path.startsWith('http') ? path : catalog.coverBase + path);
 
 // ---------- rendering ----------
-const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+// A-Z ignores leading punctuation, so ".hack//SIGN" sorts under H and '"Parade" de Satie' under P.
+const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true, ignorePunctuation: true });
 
 function sortDefault(list) {
   // Default sort: Watched > In progress > Never seen, then A-Z.

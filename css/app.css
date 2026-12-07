@@ -25,8 +25,9 @@
   --watched: #22c55e;  --watched-bg: #22c55e;  --watched-fg: #0b0b0b;
 }
 
-/* More columns when the phone is turned sideways. */
+/* More columns when the phone is turned sideways, and a one-row top bar to save height. */
 @media (orientation: landscape) { :root { --cols: 7; } }
+
 @media (orientation: landscape) and (min-width: 1000px) { :root { --cols: 8; } }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -155,3 +156,13 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .loading { padding: 40px 20px; text-align: center; font-family: var(--title-font); font-weight: 800; font-size: 15px; }
 .loading[hidden] { display: none; }
 .sentinel { height: calc(env(safe-area-inset-bottom) + 40px); }
+
+/* ---------- landscape: one-row top bar to save height ---------- */
+@media (orientation: landscape) and (max-height: 500px) {
+  .topbar { display: flex; align-items: center; gap: 16px; padding-top: calc(env(safe-area-inset-top) + 6px); padding-bottom: 6px; }
+  .brand { display: none; }
+  .counts { margin-top: 0; flex: none; }
+  .toolbar { margin-top: 0; flex: 1; min-width: 0; }
+  .search, .tool { height: 32px; }
+  .tool { width: 32px; }
+}
