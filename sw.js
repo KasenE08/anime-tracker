@@ -1,12 +1,12 @@
 // Offline support. Bump VERSION on every deploy so phones pick up the new files.
-const VERSION = 'p4-2';
+const VERSION = 'p5-1';
 const SHELL_CACHE = `anime-tracker-${VERSION}`;
 const COVER_CACHE = 'anime-tracker-covers'; // kept across versions
 const COVER_HOST = 's4.anilist.co';
 const MAX_COVERS = 4000;
 const SHELL = [
   './', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'manifest.webmanifest', 'data/catalog.json',
-  'icons/manga-180.png', 'icons/manga-192.png', 'icons/manga-512.png',
+  'icons/app-180.png', 'icons/app-192.png', 'icons/app-512.png',
 ];
 
 self.addEventListener('install', e => {

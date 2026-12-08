@@ -4,7 +4,7 @@ iPhone-only PWA for tracking every anime by franchise. Hosted on GitHub Pages.
 
 **Live:** https://kasene08.github.io/anime-tracker/
 
-Open it in Safari, then tap Share > Add to Home Screen.
+Open it in Safari, then tap Share > Add to Home Screen. (If the icon or launch screen changes, remove the app from the home screen and add it again: iOS only reads them when it's added.)
 
 ## Data
 
@@ -21,3 +21,4 @@ No build step for the app. Serve the folder with any static server, e.g. `python
 - `npm test`: catalog checks + app checks (needs Playwright)
 - `npm run screenshots`: refresh `docs/screenshots`
 - `npm run icons`: render `icons/src/*.svg` to PNG
+- `npm run splash`: render the iOS launch screens into `icons/splash/` and print their `<link>` tags for `index.html`

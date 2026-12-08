@@ -84,6 +84,14 @@ await page.click('#filter-apply');
 await settle(page);
 await page.screenshot({ path: join(out, 'filtered-results.png') });
 
+// Phase 5: update bar (shown by hand here; the tests cover the real update flow).
+await page.click('#results-reset');
+await page.click('#sort-btn');
+await page.click('#sort-list [data-sort="status"]');
+await page.evaluate(() => { document.getElementById('update-bar').hidden = false; document.body.classList.add('has-update'); });
+await settle(page);
+await page.screenshot({ path: join(out, 'update-bar.png') });
+
 const land = await (await browser.newContext({ ...devices['iPhone 15 landscape'], deviceScaleFactor: 2 })).newPage();
 await land.goto('http://127.0.0.1:8767/');
 await land.waitForSelector('.card');

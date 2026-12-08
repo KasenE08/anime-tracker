@@ -2,7 +2,8 @@
 // Run: npm test
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync, mkdtempSync, cpSync, mkdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -43,6 +44,13 @@ try {
   check('manifest icons exist', manifest.icons.every(i => existsSync(join(root, i.src))));
   const sw = readFileSync(join(root, 'sw.js'), 'utf8');
   check('service worker precaches the catalog', sw.includes("'data/catalog.json'"));
+  check('app turns sideways (manifest not locked to portrait)', !manifest.orientation || manifest.orientation === 'any');
+  const indexHtml = readFileSync(join(root, 'index.html'), 'utf8');
+  const splash = [...indexHtml.matchAll(/<link rel="apple-touch-startup-image" href="([^"]+)" media="([^"]+)"/g)];
+  check(`launch screens for ${splash.length / 2} iPhone sizes, portrait and landscape`, splash.length >= 20);
+  check('every launch screen file exists', splash.every(m => existsSync(join(root, m[1]))));
+  check('iPhone 15 has a launch screen', splash.some(m => m[2].includes('device-width: 393px') && m[2].includes('portrait')));
+  check('icon files exist (180, 192, 512)', ['180', '192', '512'].every(n => existsSync(join(root, `icons/app-${n}.png`))));
 
   const ctx = await browser.newContext({ ...devices['iPhone 15'] });
   const page = await ctx.newPage();
@@ -56,7 +64,7 @@ try {
 
   console.log('App shell');
   check('page title', (await page.title()) === 'Anime Tracker');
-  check('home-screen icon is Layout 6 (Manga Ink)', (await page.getAttribute('link[rel="apple-touch-icon"]', 'href')) === 'icons/manga-180.png');
+  check('home-screen icon is the final icon', (await page.getAttribute('link[rel="apple-touch-icon"]', 'href')) === 'icons/app-180.png');
   check('layout switcher is gone', (await page.$('#switcher-fab')) === null);
   check('service worker activates', await page.evaluate(async () => !!(await navigator.serviceWorker.ready).active));
 
@@ -357,6 +365,76 @@ try {
   await page.waitForSelector('.card');
   check('filters reset when the app is reopened', (await shownN()) === total);
   check('no sideways scrolling', await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+
+  console.log('Section headers');
+  const dividers = () => page.$$eval('#grid .divider', ds => ds.map(d => `${d.dataset.status}:${d.querySelector('.divider-n').textContent}`));
+  await page.evaluate(() => scrollTo(0, 0));
+  c = await getCounts();
+  check('Status sort shows a header per section with its count', (await dividers()).join() === `watched:${c[0]},progress:${c[1]},never:${c[2].toLocaleString()}`, (await dividers()).join());
+  check('first header sits above the first card', await page.evaluate(() => document.querySelector('#grid').firstElementChild.classList.contains('divider')));
+  check('each header is right before the first card of its section', await page.evaluate(() =>
+    [...document.querySelectorAll('#grid .divider')].every(d => d.nextElementSibling.dataset.status === d.dataset.status &&
+      (!d.previousElementSibling || d.previousElementSibling.dataset.status !== d.dataset.status))));
+  const hdrPick = (await order())[10];
+  await pick(hdrPick, 'progress');
+  c = await getCounts();
+  check('header counts update when a status changes', (await dividers()).join() === `watched:${c[0]},progress:${c[1]},never:${c[2].toLocaleString()}`);
+  check('the changed card lands under the right header', await page.evaluate(k => {
+    const el = document.querySelector(`.card[data-k="${k}"]`);
+    let p = el.previousElementSibling; while (p && !p.classList.contains('divider')) p = p.previousElementSibling;
+    return p?.dataset.status === 'progress';
+  }, hdrPick));
+  await page.click('#toast .toast-undo');
+  await sortBy('az');
+  check('no headers in other sorts', (await dividers()).length === 0);
+  await sortBy('status');
+  check('cards still line up in columns with headers', await page.evaluate(() => {
+    const cs = [...document.querySelectorAll('.card')].slice(0, 8).map(c => c.getBoundingClientRect().left);
+    return new Set(cs.map(Math.round)).size <= 4;
+  }));
+
+  console.log('Back to top');
+  await page.evaluate(() => { for (let i = 0; i < 3; i++) window.__app.renderMore(); scrollTo(0, 6000); });
+  await page.waitForTimeout(200);
+  await page.click('.brand h1');
+  await page.waitForFunction(() => scrollY === 0, null, { timeout: 3000 }).catch(() => {});
+  check('tapping the top bar scrolls back to the top', await page.evaluate(() => scrollY === 0));
+  await page.evaluate(() => scrollTo(0, 3000));
+  await page.click('#search-input');
+  await page.waitForTimeout(300);
+  check('tapping the search box does not scroll', await page.evaluate(() => scrollY > 2000));
+  await page.locator('#search-input').blur();
+  await page.evaluate(() => scrollTo(0, 0));
+
+  console.log('Update banner');
+  if (!process.env.BASE_URL) {
+    // Serve a copy of the app, open it, then publish a "new version" of the copy.
+    const tmp = mkdtempSync(join(tmpdir(), 'at-update-'));
+    for (const f of ['index.html', 'sw.js', 'manifest.webmanifest']) cpSync(join(root, f), join(tmp, f));
+    for (const d of ['css', 'js', 'icons']) cpSync(join(root, d), join(tmp, d), { recursive: true });
+    mkdirSync(join(tmp, 'data'));
+    cpSync(join(root, 'data/catalog.json'), join(tmp, 'data/catalog.json'));
+    const upServer = spawn('python3', ['-m', 'http.server', '8768', '--bind', '127.0.0.1'], { cwd: tmp, stdio: 'ignore' });
+    await new Promise(r => setTimeout(r, 800));
+    const uctx = await browser.newContext({ ...devices['iPhone 15'] });
+    const up = await uctx.newPage();
+    await up.goto('http://127.0.0.1:8768/');
+    await up.waitForSelector('.card');
+    await up.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 10000 });
+    check('no update bar on a normal start', !(await up.isVisible('#update-bar')));
+    writeFileSync(join(tmp, 'sw.js'), readFileSync(join(tmp, 'sw.js'), 'utf8').replace(/const VERSION = '[^']+'/, "const VERSION = 'update-test'"));
+    await up.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    const barShown = await up.waitForSelector('#update-bar:not([hidden])', { timeout: 10000 }).then(() => true, () => false);
+    check('a new version shows "New version available · Reload"', barShown && (await up.textContent('#update-bar')).includes('New version available'));
+    await Promise.all([up.waitForNavigation(), up.click('#update-reload')]);
+    await up.waitForSelector('.card');
+    check('Reload switches to the new version', await up.evaluate(async () => (await caches.keys()).includes('anime-tracker-update-test')) && !(await up.isVisible('#update-bar')));
+    await uctx.close();
+    upServer.kill();
+    rmSync(tmp, { recursive: true, force: true });
+  } else {
+    check('update bar is on the page (full update test runs locally)', (await page.$('#update-bar')) !== null);
+  }
 
   console.log('Landscape layout');
   const land = await browser.newContext({ ...devices['iPhone 15 landscape'] });

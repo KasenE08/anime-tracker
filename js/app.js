@@ -182,6 +182,28 @@ function renderMore() {
   const next = view.slice(shown, shown + BATCH);
   grid.insertAdjacentHTML('beforeend', next.map(cardHtml).join(''));
   shown += next.length;
+  updateDividers();
+}
+
+// Section headers ("Watched · 4") between the status groups when sorted by Status.
+// Cards in the grid are always view[0..shown), in order, so the i-th card is view[i].
+function updateDividers() {
+  for (const d of grid.querySelectorAll('.divider')) d.remove();
+  if (ui.sort !== 'status' || !shown) return;
+  const cards = grid.querySelectorAll('.card');
+  const counts = { watched: 0, progress: 0, never: 0 };
+  for (const it of view) counts[it.status]++;
+  let prev = null;
+  for (let i = 0; i < shown; i++) {
+    const s = view[i].status;
+    if (s === prev) continue;
+    prev = s;
+    const d = document.createElement('h2');
+    d.className = 'divider';
+    d.dataset.status = s;
+    d.innerHTML = `<span class="dot"></span>${LABEL[s]}<span class="divider-n">${counts[s].toLocaleString()}</span>`;
+    grid.insertBefore(d, cards[i]);
+  }
 }
 
 // Move one card to its new place in the order (the "jump to its section" behaviour).
@@ -192,12 +214,12 @@ function reposition(item) {
   if (at >= 0) view.splice(at, 1);
   let el = grid.querySelector(`.card[data-k="${item.k}"]`);
   if (el) { el.remove(); shown--; }
-  if (!matches(item)) return updateResults();
+  if (!matches(item)) { updateDividers(); return updateResults(); }
   let lo = 0, hi = view.length; // binary search for the insertion point
   while (lo < hi) { const mid = (lo + hi) >> 1; if (compare(view[mid], item) < 0) lo = mid + 1; else hi = mid; }
   view.splice(lo, 0, item);
   updateResults();
-  if (lo > shown) return; // lands below the rendered part of the list; it appears when you scroll there
+  if (lo > shown) return updateDividers(); // lands below the rendered part of the list; it appears when you scroll there
   if (el) {
     const pill = el.querySelector('.pill');
     pill.dataset.status = item.status;
@@ -208,9 +230,10 @@ function reposition(item) {
   } else {
     el = cardEl(item);
   }
-  grid.insertBefore(el, grid.children[lo] || null);
+  grid.insertBefore(el, grid.querySelectorAll('.card')[lo] || null);
   shown++;
   el.classList.add('moved');
+  updateDividers();
 }
 
 // Add more cards as you get near the bottom.
@@ -585,9 +608,28 @@ async function boot() {
 }
 boot();
 
+// ---------- back to top: tap the top bar (outside the search / buttons) ----------
+$('.topbar').addEventListener('click', e => {
+  if (e.target.closest('.toolbar')) return;
+  closeMenu();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+// ---------- updates ----------
+// A new version (an app change or the weekly catalog refresh) installs in the background and takes over;
+// the bar offers a reload so the new files show up without closing the app.
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  let hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) { $('#update-bar').hidden = false; document.body.classList.add('has-update'); }
+    hadController = true;
+  });
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    // A home-screen app can stay open for days: check again whenever it comes back to the front.
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch(() => {});
 }
+$('#update-reload').addEventListener('click', () => location.reload());
 
 // Exposed for automated tests.
 window.__app = {
