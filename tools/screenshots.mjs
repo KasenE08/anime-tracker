@@ -26,9 +26,9 @@ await page.screenshot({ path: join(out, 'portrait-top.png') });
 
 // Scroll to a recognizable stretch of the alphabet.
 await page.evaluate(() => {
-  const find = () => [...document.querySelectorAll('.card')].find(c => c.querySelector('.card-title').textContent.localeCompare('Attack', 'en') >= 0);
+  const find = () => [...document.querySelectorAll('.card')].find(c => c.querySelector('.card-title').textContent.localeCompare('Dr', 'en') >= 0);
   while (!find() && window.__app.shown < window.__app.view.length) window.__app.renderMore();
-  const card = [...document.querySelectorAll('.card')].find(c => c.querySelector('.card-title').textContent.localeCompare('Attack', 'en') >= 0);
+  const card = [...document.querySelectorAll('.card')].find(c => c.querySelector('.card-title').textContent.localeCompare('Dr', 'en') >= 0);
   window.scrollTo(0, card.getBoundingClientRect().top + scrollY - document.querySelector('.topbar').offsetHeight - 10);
 });
 await settle(page);

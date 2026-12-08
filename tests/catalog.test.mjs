@@ -31,13 +31,30 @@ const withCover = G.filter(g => g.c).length;
 check(`covers present for nearly all groups (${withCover}/${G.length})`, withCover / G.length > 0.97);
 check('fetch date recorded', !Number.isNaN(Date.parse(cat.fetchedAt)));
 check('includes upcoming titles', G.some(g => g.a === 'U'));
+check('Upcoming only when nothing in the franchise has aired yet', G.filter(g => g.a === 'U').every(g => g.e.every(e => e.a === 'U')));
+const sakamoto = G.find(g => g.e.some(e => e.id === 204363));
+check('Sakamoto Days S2 is not Upcoming (S1 already aired online)', !sakamoto || sakamoto.a !== 'U');
+check('franchise with aired seasons is never Upcoming', G.filter(g => g.e.some(e => e.a === 'F')).every(g => g.a !== 'U'));
 check('includes airing titles', G.some(g => g.a === 'A'));
 
 console.log('Franchise grouping');
 const NARUTO = 20, SHIPPUDEN = 1735, BORUTO = 97938;
 check('Naruto is in the catalog', groupOf.has(NARUTO));
 check('Naruto + Naruto Shippuden share one card', groupOf.get(NARUTO) === groupOf.get(SHIPPUDEN));
-check('Boruto is its own card', groupOf.has(BORUTO) && groupOf.get(BORUTO) !== groupOf.get(NARUTO));
+check('Boruto is in the Naruto card', groupOf.get(BORUTO) === groupOf.get(NARUTO));
+const cardsMatching = re => G.filter(g => g.e.some(e => re.test(e.t) || re.test(e.r))).length;
+for (const [name, re] of [['Dragon Ball', /dragon ball/i], ['Naruto/Boruto', /naruto|boruto/i], ['One Piece', /one piece/i],
+  ['Pokémon', /pok[eé]mon/i], ['Detective Conan', /detective conan|meitantei conan/i], ['Gundam', /gundam/i],
+  ['Code Geass', /code geass/i], ['Madoka Magica', /madoka/i], ['Fate', /^fate\//i], ['Attack on Titan', /attack on titan/i]]) {
+  check(`${name} is exactly one card`, cardsMatching(re) === 1, `${cardsMatching(re)} cards`);
+}
+const LUPIN = 1412, CONAN = 235, DB = 223, DBZ = 813, SLUMP = 2222;
+check('Dragon Ball + Dragon Ball Z share one card', groupOf.get(DB) === groupOf.get(DBZ));
+check('crossovers do not merge franchises (Lupin vs Detective Conan)', groupOf.has(LUPIN) && groupOf.get(LUPIN) !== groupOf.get(CONAN));
+check('Detective Conan card is titled Detective Conan', groupOf.get(CONAN)?.t === 'Detective Conan', groupOf.get(CONAN)?.t);
+check('Yaiba (crossover only) is not merged into Detective Conan', groupOf.get(2335) !== groupOf.get(CONAN));
+check('Gundam card is titled Mobile Suit Gundam', groupOf.get(80)?.t === 'Mobile Suit Gundam', groupOf.get(80)?.t);
+check('no giant over-merged card (largest under 80 entries)', Math.max(...G.map(g => g.e.length)) < 80);
 const AOT = 16498, AOT_FINAL = 110277;
 check('Attack on Titan seasons share one card', groupOf.has(AOT) && groupOf.get(AOT) === groupOf.get(AOT_FINAL));
 const nar = groupOf.get(NARUTO);
