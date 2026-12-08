@@ -2,7 +2,7 @@
 // Usage: node tools/build-catalog.mjs [rawFile] [outFile]
 //
 // Grouping follows AniList's links between anime, through every format (TV -> OVA -> movie still joins),
-// but only TV series and movies are kept on a card. Adult entries are never downloaded; cancelled ones are dropped.
+// but only series (TV + web/ONA) and movies are kept on a card. Adult entries are never downloaded; cancelled ones are dropped.
 //  - Sequel/prequel links always join (Naruto -> Shippuden -> Boruto).
 //  - Side story, parent, spin-off, summary and alternative-version links also join (Dragon Ball movies, Fate/...).
 //  - Crossovers are the exception: an entry that is a child of two different franchises
@@ -18,7 +18,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const RAW = process.argv[2] || join(root, 'data/raw/anilist-raw.json');
 const OUT = process.argv[3] || join(root, 'data/catalog.json');
 
-const KEEP_FORMATS = new Set(['TV', 'MOVIE']);
+const KEEP_FORMATS = new Set(['TV', 'ONA', 'MOVIE']); // ONA (web series) counts as a series
 const KEEP_STATUS = new Set(['FINISHED', 'RELEASING', 'NOT_YET_RELEASED', 'HIATUS']);
 const SEQUEL_LINKS = new Set(['SEQUEL', 'PREQUEL']);
 const FRANCHISE_LINKS = new Set(['SIDE_STORY', 'PARENT', 'SPIN_OFF', 'SUMMARY', 'ALTERNATIVE']);
@@ -185,7 +185,8 @@ for (const members of buckets.values()) {
   // A movie-only franchise shows its earliest movie.
   const topPop = Math.max(...members.map(m => m.popularity || 0));
   const notable = m => (m.popularity || 0) >= topPop * 0.1;
-  const rep = members.find(m => m.format === 'TV' && notable(m)) || members.find(m => m.format === 'TV') || members.find(notable) || members[0];
+  const series = m => m.format === 'TV' || m.format === 'ONA';
+  const rep = members.find(m => series(m) && notable(m)) || members.find(series) || members.find(notable) || members[0];
   const codes = (releasesByGroup.get(find(members[0].id)) || members).map(m => STATUS_CODE[m.status]);
   // Airing if anything is airing now; Upcoming only if nothing in the franchise has aired yet; else Finished.
   const airing = codes.includes('A') ? 'A' : codes.every(c => c === 'U') ? 'U' : 'F';
@@ -200,7 +201,7 @@ for (const members of buckets.values()) {
     c: cover(rep.coverImage?.large),
     o: rep.coverImage?.color || null,
     y: years.length ? Math.min(...years) : null,
-    f: [...new Set(members.map(m => m.format[0]))].sort().join(''), // "M", "T" or "MT"
+    f: [...new Set(members.map(m => (m.format === 'MOVIE' ? 'M' : 'T')))].sort().join(''), // "M", "T" or "MT" (T = TV or web series)
     a: airing,
     g: [...genres].map(g => genreIdx.get(g)).sort((x, y) => x - y),
     p: Math.max(...members.map(m => m.popularity || 0)),
@@ -209,7 +210,7 @@ for (const members of buckets.values()) {
       id: m.id,
       t: m.title.english || m.title.romaji,
       r: m.title.romaji,
-      f: m.format[0],
+      f: m.format === 'MOVIE' ? 'M' : 'T',
       y: m.startDate?.year || null,
       a: STATUS_CODE[m.status],
       c: cover(m.coverImage?.large),
@@ -228,6 +229,6 @@ const catalog = {
 writeFileSync(OUT, JSON.stringify(catalog));
 const entries = groups.reduce((n, g) => n + g.e.length, 0);
 console.log(`${crossoverParent.size} crossovers attached to one parent, ${seasonMerges} unlinked seasons merged by title`);
-console.log(`${raw.media.length} AniList entries -> ${kept.length} TV/movie entries -> ${groups.length} groups`);
+console.log(`${raw.media.length} AniList entries -> ${kept.length} series/movie entries -> ${groups.length} groups`);
 console.log(`biggest groups: ${[...groups].sort((a, b) => b.e.length - a.e.length).slice(0, 8).map(g => `${g.t} (${g.e.length})`).join(', ')}`);
 console.log(`wrote ${OUT} (${(JSON.stringify(catalog).length / 1e6).toFixed(2)} MB, ${entries} entries)`);

@@ -21,7 +21,7 @@ check(`has a realistic number of groups (${G.length})`, G.length > 4000 && G.len
 check('group keys are unique', new Set(G.map(g => g.k)).size === G.length);
 check('group key is the smallest entry id (stable across refreshes)', G.every(g => g.k === Math.min(...g.e.map(e => e.id))));
 check('every entry appears in only one group', groupOf.size === entries.length);
-check('only TV series and movies', entries.every(e => e.f === 'T' || e.f === 'M'));
+check('only series (TV/web) and movies', entries.every(e => e.f === 'T' || e.f === 'M'));
 check('no cancelled entries (only finished / airing / upcoming)', entries.every(e => ['F', 'A', 'U'].includes(e.a)));
 check('group airing status is valid', G.every(g => ['F', 'A', 'U'].includes(g.a)));
 check('every group has a title', G.every(g => typeof g.t === 'string' && g.t.trim()));
@@ -33,6 +33,8 @@ check('fetch date recorded', !Number.isNaN(Date.parse(cat.fetchedAt)));
 check('includes upcoming titles', G.some(g => g.a === 'U'));
 check('Upcoming only when nothing in the franchise has aired yet', G.filter(g => g.a === 'U').every(g => g.e.every(e => e.a === 'U')));
 const sakamoto = G.find(g => g.e.some(e => e.id === 204363));
+check('Sakamoto Days season 1 (web) and season 2 share one card', sakamoto && sakamoto.e.some(e => e.id === 177709));
+check('JoJo card includes Stone Ocean (web)', groupOf.get(14719) && groupOf.get(14719) === groupOf.get(131942));
 check('Sakamoto Days S2 is not Upcoming (S1 already aired online)', !sakamoto || sakamoto.a !== 'U');
 check('franchise with aired seasons is never Upcoming', G.filter(g => g.e.some(e => e.a === 'F')).every(g => g.a !== 'U'));
 check('includes airing titles', G.some(g => g.a === 'A'));
@@ -54,7 +56,7 @@ check('crossovers do not merge franchises (Lupin vs Detective Conan)', groupOf.h
 check('Detective Conan card is titled Detective Conan', groupOf.get(CONAN)?.t === 'Detective Conan', groupOf.get(CONAN)?.t);
 check('Yaiba (crossover only) is not merged into Detective Conan', groupOf.get(2335) !== groupOf.get(CONAN));
 check('Gundam card is titled Mobile Suit Gundam', groupOf.get(80)?.t === 'Mobile Suit Gundam', groupOf.get(80)?.t);
-check('no giant over-merged card (largest under 80 entries)', Math.max(...G.map(g => g.e.length)) < 80);
+check('no giant over-merged card (largest under 120 entries)', Math.max(...G.map(g => g.e.length)) < 120);
 const AOT = 16498, AOT_FINAL = 110277;
 check('Attack on Titan seasons share one card', groupOf.has(AOT) && groupOf.get(AOT) === groupOf.get(AOT_FINAL));
 const nar = groupOf.get(NARUTO);

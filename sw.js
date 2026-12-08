@@ -1,5 +1,5 @@
 // Offline support. Bump VERSION on every deploy so phones pick up the new files.
-const VERSION = 'p2-2-20261208';
+const VERSION = 'p2-3';
 const SHELL_CACHE = `anime-tracker-${VERSION}`;
 const COVER_CACHE = 'anime-tracker-covers'; // kept across versions
 const COVER_HOST = 's4.anilist.co';
