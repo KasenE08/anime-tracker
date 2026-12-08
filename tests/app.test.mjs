@@ -181,16 +181,35 @@ try {
   await page.click('#sheet-backdrop', { position: { x: 20, y: 20 } });
   check('tapping outside closes the group view', !(await page.isVisible('#group-sheet')));
 
-  console.log('Backup');
+  console.log('Black and white');
+  const filterOf = k => page.$eval(`.card[data-k="${k}"] .cover`, el => getComputedStyle(el).filter);
+  check('Never seen covers are black and white', (await filterOf((await order())[0])) === 'grayscale(1)');
   await pick(target, 'watched');
+  await page.waitForTimeout(450);
+  check('Watched covers are in color', (await filterOf(target)) === 'none');
   await pick(second, 'progress');
+  await page.waitForTimeout(450);
+  check('In progress covers are in color', (await filterOf(second)) === 'none');
+
+  console.log('Backup');
+  const dot = () => page.$eval('#backup-btn', b => b.classList.contains('due'));
+  check('backup reminder shows after changes when never backed up', await dot());
   await page.click('#backup-btn');
+  check('backup sheet says there is no backup yet', (await page.textContent('#backup-last')) === 'No backup yet');
   check('backup button opens export/import', await page.isVisible('#export-btn') && await page.isVisible('#import-btn'));
   check('backup sheet shows what is saved', (await page.textContent('#backup-summary')).startsWith('1 watched · 1 in progress'));
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-btn')]);
   const backupPath = await download.path();
   const backup = JSON.parse(readFileSync(backupPath, 'utf8'));
   check('export creates a dated backup file', /^anime-tracker-backup-\d{4}-\d{2}-\d{2}\.json$/.test(download.suggestedFilename()));
+  check('exporting clears the reminder', !(await dot()));
+  await page.click('#backup-btn');
+  check('backup sheet shows the last backup time', (await page.textContent('#backup-last')) === 'Last backup: today');
+  await page.click('#sheet-backdrop', { position: { x: 20, y: 20 } });
+  await page.evaluate(() => localStorage.setItem('at.lastBackup', String(Date.now() - 15 * 86400000)));
+  await pick((await order())[4], 'progress');
+  check('reminder comes back after 2 weeks with new changes', await dot());
+  await page.click('#toast .toast-undo');
   check('backup file holds the statuses', backup.app === 'anime-tracker' && backup.statuses[target]?.s === 'watched' && backup.statuses[second]?.s === 'progress');
 
   await page.evaluate(() => localStorage.clear());

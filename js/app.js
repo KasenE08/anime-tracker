@@ -75,7 +75,7 @@ function cardHtml(item) {
   const img = src
     ? `<img src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async" crossorigin="anonymous">`
     : `<span class="no-cover">${t}</span>`;
-  return `<article class="card" data-k="${item.k}">
+  return `<article class="card" data-k="${item.k}" data-status="${item.status}">
     <h3 class="card-title" title="${t}">${t}</h3>
     <div class="cover"${bg}>${img}</div>
     <button class="pill" type="button" data-status="${item.status}" aria-haspopup="menu">
@@ -119,6 +119,7 @@ function reposition(item) {
   if (el) {
     const pill = el.querySelector('.pill');
     pill.dataset.status = item.status;
+    el.dataset.status = item.status;
     pill.querySelector('.pill-label').textContent = LABEL[item.status];
     el.classList.remove('moved');
     void el.offsetWidth; // restart the highlight animation
@@ -143,10 +144,16 @@ grid.addEventListener('error', e => {
   e.target.replaceWith(Object.assign(document.createElement('span'), { className: 'no-cover', textContent: card.querySelector('.card-title').textContent }));
 }, true);
 
+// Red dot on the backup button when a backup is due.
+function updateBackupReminder() {
+  $('#backup-btn').classList.toggle('due', store.backupDue(items));
+}
+
 function updateCounts() {
   const counts = store.countStatuses(items);
   for (const s of STATUSES) document.querySelector(`.count[data-status="${s.id}"] .n`).textContent = counts[s.id].toLocaleString();
   $('#total').textContent = `${items.length.toLocaleString()} titles`;
+  updateBackupReminder();
 }
 
 // ---------- changing a status ----------
@@ -320,12 +327,21 @@ $('#backup-btn').addEventListener('click', () => {
   const c = store.countStatuses(items);
   $('#backup-summary').textContent =
     `${c.watched.toLocaleString()} watched · ${c.progress.toLocaleString()} in progress are saved on this phone.`;
+  const last = store.getLastBackup();
+  const lastEl = $('#backup-last');
+  lastEl.textContent = last ? `Last backup: ${store.timeAgo(last)}` : 'No backup yet';
+  lastEl.classList.toggle('due', store.backupDue(items));
   openSheet('backup-sheet');
 });
 
 $('#export-btn').addEventListener('click', async () => {
   const result = await store.deliverFile(store.backupFile(items));
-  if (result !== 'cancelled') { closeSheets(); showToast('Backup file created'); }
+  if (result !== 'cancelled') {
+    store.setLastBackup();
+    updateBackupReminder();
+    closeSheets();
+    showToast('Backup file created');
+  }
 });
 
 $('#import-btn').addEventListener('click', () => $('#import-file').click());
@@ -339,6 +355,7 @@ $('#import-file').addEventListener('change', async e => {
     const when = exportedAt ? ` from ${new Date(exportedAt).toLocaleDateString()}` : '';
     if (!confirm(`Restore ${n} marked titles${when}? This replaces the statuses on this phone.`)) return;
     store.save(saved);
+    store.setLastBackup(Math.max(store.getLastBackup(), Date.parse(exportedAt) || 0)); // restoring from a backup counts as one
     for (const it of items) { it.status = 'never'; it.changedAt = 0; }
     applySaved();
     render();

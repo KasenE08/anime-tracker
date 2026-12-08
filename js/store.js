@@ -97,3 +97,26 @@ export async function deliverFile(file) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
   return 'downloaded';
 }
+
+// ---------- backup reminder ----------
+const LAST_BACKUP_KEY = 'at.lastBackup';
+export const REMIND_AFTER_MS = 14 * 24 * 60 * 60 * 1000; // two weeks
+
+export const getLastBackup = () => Number(localStorage.getItem(LAST_BACKUP_KEY)) || 0;
+export const setLastBackup = (t = Date.now()) => localStorage.setItem(LAST_BACKUP_KEY, String(t));
+
+// Due when something changed since the last backup and that backup is over two weeks old (or never made).
+export function backupDue(items, now = Date.now()) {
+  const last = getLastBackup();
+  const lastChange = items.reduce((m, it) => Math.max(m, it.changedAt || 0), 0);
+  return lastChange > last && now - last > REMIND_AFTER_MS;
+}
+
+export function timeAgo(t, now = Date.now()) {
+  const days = Math.floor((now - t) / 86400000);
+  if (days < 1) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 14) return `${days} days ago`;
+  if (days < 60) return `${Math.floor(days / 7)} weeks ago`;
+  return `${Math.floor(days / 30)} months ago`;
+}

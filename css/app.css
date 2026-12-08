@@ -115,6 +115,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
   font-family: var(--title-font); font-weight: 800; font-size: 10px; text-align: center; color: #fff;
 }
 
+/* Never seen: black and white. In progress / Watched: full color. */
+.cover { transition: filter .35s ease; }
+.card[data-status="never"] .cover { filter: grayscale(1); }
+
 /* ---------- status pill ---------- */
 .pill {
   position: relative; width: 100%; height: var(--pill-h);
@@ -217,6 +221,13 @@ body.sheet-open { overflow: hidden; }
 }
 .big-btn.secondary { background: #fff; }
 .big-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+.backup-last { margin: 6px 0 0; font-size: 13px; font-weight: 700; }
+.backup-last.due { color: #dc2626; }
+.tool { position: relative; }
+.tool.due::after {
+  content: ''; position: absolute; top: -5px; right: -5px; width: 12px; height: 12px;
+  border-radius: 50%; background: #ef4444; border: 2px solid #fff;
+}
 .backup-note { margin: 4px 0 0; font-size: 13px; color: var(--muted); line-height: 1.4; }
 
 /* ---------- landscape: one-row top bar to save height ---------- */
