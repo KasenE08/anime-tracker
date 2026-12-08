@@ -31,6 +31,7 @@ async function loadCatalog() {
   if (!res.ok) throw new Error(`catalog ${res.status}`);
   catalog = await res.json();
   items = catalog.groups.map(g => ({ ...g, status: 'never', changedAt: 0 }));
+  items.forEach(indexItem);
   byKey = new Map(items.map(it => [String(it.k), it]));
 }
 
@@ -60,8 +61,72 @@ const coverUrl = path => (!path ? '' : path.startsWith('http') ? path : catalog.
 // ---------- ordering ----------
 // A-Z ignores leading punctuation, so ".hack//SIGN" sorts under H and '"Parade" de Satie' under P.
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true, ignorePunctuation: true });
-// Default sort: Watched > In progress > Never seen, then A-Z.
-const compare = (a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || collator.compare(a.t, b.t) || a.k - b.k;
+const az = (a, b) => collator.compare(a.t, b.t) || a.k - b.k;
+const byStatus = (a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || az(a, b);
+const desc = (x, y) => (y ?? -Infinity) - (x ?? -Infinity); // bigger first, missing values last
+const asc = (x, y) => (x ?? Infinity) - (y ?? Infinity);    // smaller first, missing values last
+
+const SORTS = [
+  { id: 'status', label: 'Status', hint: 'Watched, then In progress, then Never seen', cmp: byStatus },
+  { id: 'az', label: 'A–Z', cmp: az },
+  { id: 'za', label: 'Z–A', cmp: (a, b) => az(b, a) },
+  { id: 'newest', label: 'Newest', hint: 'Most recent release in the franchise', cmp: (a, b) => desc(a.yLast, b.yLast) || az(a, b) },
+  { id: 'oldest', label: 'Oldest', hint: 'First release in the franchise', cmp: (a, b) => asc(a.y, b.y) || az(a, b) },
+  { id: 'popular', label: 'Popularity', hint: 'Most AniList members first', cmp: (a, b) => desc(a.p, b.p) || az(a, b) },
+  { id: 'score', label: 'AniList score', hint: 'Highest rated first', cmp: (a, b) => desc(a.s, b.s) || az(a, b) },
+  { id: 'recent', label: 'Recently changed', hint: 'Last status you changed first', cmp: (a, b) => desc(a.changedAt || null, b.changedAt || null) || byStatus(a, b) },
+];
+const SORT_BY_ID = Object.fromEntries(SORTS.map(s => [s.id, s]));
+
+// ---------- search + filters ----------
+// Lowercase, no accents, punctuation turned into spaces: "Pokémon" -> "pokemon", "Kaguya-sama" -> "kaguya sama".
+const norm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+  .replace(/[^a-z0-9]+/g, ' ').trim();
+
+// What is on screen: sort (remembered), search text and filters (reset when the app is reopened).
+const ui = {
+  sort: SORT_BY_ID[store.getSort()] ? store.getSort() : 'status',
+  q: '',
+  filters: { status: new Set(), format: new Set(), airing: new Set(), decade: new Set(), genre: new Set(), year: null },
+};
+let compare = SORT_BY_ID[ui.sort].cmp;
+
+const decadeOf = y => (y < 1960 ? 1950 : Math.floor(y / 10) * 10); // everything before 1960 is one bucket
+const decadeLabel = d => (d === 1950 ? 'Before 1960' : `${d}s`);
+
+// Precomputed per card: search text over every title inside it, and the years it has releases in.
+function indexItem(it) {
+  const titles = new Set();
+  for (const s of [it.t, it.r, ...it.e.flatMap(e => [e.t, e.r])]) { const n = norm(s); if (n) titles.add(n); }
+  it.q = [...titles].join(' | ');
+  it.qc = it.q.replace(/ /g, '');
+  const years = it.e.map(e => e.y).filter(Boolean);
+  it.years = new Set(years);
+  it.decades = new Set(years.map(decadeOf));
+  it.yLast = years.length ? Math.max(...years) : null;
+}
+
+const filterCount = () => {
+  const f = ui.filters;
+  return f.status.size + f.format.size + f.airing.size + f.decade.size + f.genre.size + (f.year ? 1 : 0);
+};
+const isFiltered = () => Boolean(ui.q) || filterCount() > 0;
+
+function matches(it) {
+  const f = ui.filters;
+  if (f.status.size && !f.status.has(it.status)) return false;
+  if (f.format.size && ![...f.format].some(x => it.f.includes(x))) return false;
+  if (f.airing.size && !f.airing.has(it.a)) return false;
+  if (f.year && !it.years.has(f.year)) return false;
+  if (f.decade.size && ![...f.decade].some(d => it.decades.has(d))) return false;
+  for (const g of f.genre) if (!it.g.includes(g)) return false; // every chosen genre must match
+  if (ui.q) {
+    const words = norm(ui.q).split(' ').filter(Boolean);
+    const compact = words.join('');
+    if (words.length && !words.every(w => it.q.includes(w)) && !it.qc.includes(compact)) return false;
+  }
+  return true;
+}
 
 // ---------- rendering ----------
 function escapeHtml(s) {
@@ -92,11 +157,25 @@ function cardHtmlToEl(html) {
 }
 
 function render() {
-  view = [...items].sort(compare);
+  view = items.filter(matches).sort(compare);
   shown = 0;
   grid.innerHTML = '';
   renderMore();
   updateCounts();
+  updateResults();
+}
+
+// "123 of 7,846 · Reset" line while searching or filtering, and a message when nothing matches.
+function updateResults() {
+  const on = isFiltered();
+  $('#results').hidden = !on;
+  $('#results-n').textContent = `${view.length.toLocaleString()} of ${items.length.toLocaleString()}`;
+  $('#empty').hidden = view.length > 0;
+  $('#sort-btn').classList.toggle('active', ui.sort !== 'status');
+  const n = filterCount();
+  const fb = $('#filter-btn');
+  fb.classList.toggle('active', n > 0);
+  fb.dataset.count = n || '';
 }
 
 function renderMore() {
@@ -108,13 +187,17 @@ function renderMore() {
 
 // Move one card to its new place in the order (the "jump to its section" behaviour).
 // The existing card element is moved, so its cover doesn't have to load again.
+// With a filter on (say "Never seen"), a card that no longer matches leaves the screen; Undo brings it back.
 function reposition(item) {
-  view.splice(view.indexOf(item), 1);
+  const at = view.indexOf(item);
+  if (at >= 0) view.splice(at, 1);
   let el = grid.querySelector(`.card[data-k="${item.k}"]`);
   if (el) { el.remove(); shown--; }
+  if (!matches(item)) return updateResults();
   let lo = 0, hi = view.length; // binary search for the insertion point
   while (lo < hi) { const mid = (lo + hi) >> 1; if (compare(view[mid], item) < 0) lo = mid + 1; else hi = mid; }
   view.splice(lo, 0, item);
+  updateResults();
   if (lo > shown) return; // lands below the rendered part of the list; it appears when you scroll there
   if (el) {
     const pill = el.querySelector('.pill');
@@ -321,6 +404,124 @@ function closeSheets() {
 $('#sheet-backdrop').addEventListener('click', closeSheets);
 for (const b of document.querySelectorAll('.sheet-close')) b.addEventListener('click', closeSheets);
 
+// ---------- search / sort / filter controls ----------
+const searchInput = $('#search-input');
+
+// Re-run the list after a search, sort or filter change, starting from the top.
+function applyView() {
+  closeMenu();
+  render();
+  if (window.scrollY > 0) window.scrollTo(0, 0);
+  $('#filter-apply').textContent = view.length === 1 ? 'Show 1 title' : `Show ${view.length.toLocaleString()} titles`;
+}
+
+let searchTimer = 0;
+searchInput.addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    const q = searchInput.value.trim();
+    if (q === ui.q) return;
+    ui.q = q;
+    applyView();
+  }, 120);
+});
+searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') searchInput.blur(); });
+// Touching the grid puts the keyboard away so you can see the results.
+grid.addEventListener('pointerdown', () => { if (document.activeElement === searchInput) searchInput.blur(); });
+
+function resetAll() {
+  ui.q = '';
+  searchInput.value = '';
+  const f = ui.filters;
+  for (const k of ['status', 'format', 'airing', 'decade', 'genre']) f[k].clear();
+  f.year = null;
+  syncFilterSheet();
+  applyView();
+}
+$('#results-reset').addEventListener('click', resetAll);
+
+// Sort sheet: one tap picks and closes. The choice is remembered.
+$('#sort-btn').addEventListener('click', () => {
+  closeMenu();
+  $('#sort-list').innerHTML = SORTS.map(s => `<li><button type="button" class="option" role="menuitemradio" data-sort="${s.id}" aria-checked="${s.id === ui.sort}">
+      <span class="option-text"><span class="option-label">${s.label}</span>${s.hint ? `<span class="option-hint">${s.hint}</span>` : ''}</span>
+      <svg class="check" viewBox="0 0 12 10" aria-hidden="true"><path d="M1 5l3.5 3.5L11 1"/></svg>
+    </button></li>`).join('');
+  openSheet('sort-sheet');
+});
+$('#sort-list').addEventListener('click', e => {
+  const opt = e.target.closest('[data-sort]');
+  if (!opt) return;
+  ui.sort = opt.dataset.sort;
+  compare = SORT_BY_ID[ui.sort].cmp;
+  store.setSort(ui.sort);
+  closeSheets();
+  applyView();
+});
+
+// Filter sheet: chips update the list live behind the sheet.
+function buildFilterSheet() {
+  const chip = (group, value, label) =>
+    `<button type="button" class="chip" data-group="${group}" data-value="${value}" aria-pressed="false">${escapeHtml(label)}</button>`;
+  const section = (title, body, note = '') =>
+    `<section class="filter-section"><h3>${title}${note ? ` <span class="filter-note">${note}</span>` : ''}</h3><div class="chips">${body}</div></section>`;
+  const allYears = new Set(items.flatMap(it => [...it.years]));
+  const decades = [...new Set([...allYears].map(decadeOf))].sort((a, b) => b - a);
+  const years = [...allYears].sort((a, b) => b - a);
+  $('#filter-body').innerHTML = [
+    section('Status', STATUSES.map(s => chip('status', s.id, s.label)).join('')),
+    section('Type', Object.entries(FORMAT).map(([v, l]) => chip('format', v, l)).join('')),
+    section('Airing', Object.entries(AIRING).map(([v, l]) => chip('airing', v, l)).join('')),
+    section('Year', decades.map(d => chip('decade', d, decadeLabel(d))).join('') +
+      `<label class="year-pick"><select id="year-select" aria-label="Exact year"><option value="">Exact year…</option>${years.map(y => `<option value="${y}">${y}</option>`).join('')}</select></label>`),
+    section('Genre', catalog.genres.map((g, i) => chip('genre', i, g)).join(''), 'must have all chosen'),
+  ].join('');
+}
+
+function syncFilterSheet() {
+  const f = ui.filters;
+  for (const c of document.querySelectorAll('#filter-body .chip')) {
+    const v = ['decade', 'genre'].includes(c.dataset.group) ? Number(c.dataset.value) : c.dataset.value;
+    c.setAttribute('aria-pressed', String(f[c.dataset.group].has(v)));
+  }
+  const sel = $('#year-select');
+  if (sel) { sel.value = f.year ? String(f.year) : ''; sel.parentElement.classList.toggle('on', Boolean(f.year)); }
+}
+
+$('#filter-btn').addEventListener('click', () => {
+  closeMenu();
+  syncFilterSheet();
+  $('#filter-apply').textContent = `Show ${view.length.toLocaleString()} titles`;
+  openSheet('filter-sheet');
+  $('#filter-body').scrollTop = 0;
+});
+$('#filter-body').addEventListener('click', e => {
+  const c = e.target.closest('.chip');
+  if (!c) return;
+  const f = ui.filters;
+  const group = c.dataset.group;
+  const v = ['decade', 'genre'].includes(group) ? Number(c.dataset.value) : c.dataset.value;
+  if (f[group].has(v)) f[group].delete(v); else f[group].add(v);
+  if (group === 'decade') f.year = null; // a decade and an exact year don't mix
+  syncFilterSheet();
+  applyView();
+});
+$('#filter-body').addEventListener('change', e => {
+  if (e.target.id !== 'year-select') return;
+  ui.filters.year = Number(e.target.value) || null;
+  if (ui.filters.year) ui.filters.decade.clear();
+  syncFilterSheet();
+  applyView();
+});
+$('#filter-clear').addEventListener('click', () => {
+  const f = ui.filters;
+  for (const k of ['status', 'format', 'airing', 'decade', 'genre']) f[k].clear();
+  f.year = null;
+  syncFilterSheet();
+  applyView();
+});
+$('#filter-apply').addEventListener('click', closeSheets);
+
 // ---------- backup: export / import ----------
 $('#backup-btn').addEventListener('click', () => {
   closeMenu();
@@ -375,6 +576,7 @@ async function boot() {
     store.requestPersistence();
     $('#loading').hidden = true;
     grid.setAttribute('aria-busy', 'false');
+    buildFilterSheet();
     render();
     io.observe($('#sentinel'));
   } catch (err) {
@@ -391,5 +593,5 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 // Exposed for automated tests.
 window.__app = {
   get items() { return items; }, get view() { return view; }, get shown() { return shown; },
-  renderMore, byKey: k => byKey.get(String(k)),
+  renderMore, byKey: k => byKey.get(String(k)), ui, norm,
 };

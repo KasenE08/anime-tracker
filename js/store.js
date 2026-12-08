@@ -120,3 +120,8 @@ export function timeAgo(t, now = Date.now()) {
   if (days < 60) return `${Math.floor(days / 7)} weeks ago`;
   return `${Math.floor(days / 30)} months ago`;
 }
+
+// ---------- remembered sort ----------
+export const SORT_KEY = 'at.sort';
+export const getSort = () => localStorage.getItem(SORT_KEY) || '';
+export const setSort = id => localStorage.setItem(SORT_KEY, id);

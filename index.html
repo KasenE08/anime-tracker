@@ -31,12 +31,12 @@
     <div class="toolbar">
       <label class="search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input type="search" placeholder="Search titles" autocomplete="off" autocorrect="off" spellcheck="false" disabled>
+        <input type="search" id="search-input" placeholder="Search titles" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Search titles">
       </label>
-      <button class="tool" type="button" aria-label="Sort" disabled>
+      <button class="tool" type="button" aria-label="Sort" id="sort-btn">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg>
       </button>
-      <button class="tool" type="button" aria-label="Filter" disabled>
+      <button class="tool" type="button" aria-label="Filter" id="filter-btn">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
       </button>
       <button class="tool" type="button" aria-label="Backup" id="backup-btn">
@@ -45,7 +45,12 @@
     </div>
   </header>
 
+  <div class="results" id="results" hidden>
+    <span id="results-n"></span>
+    <button type="button" class="results-reset" id="results-reset">Reset</button>
+  </div>
   <main class="grid" id="grid" aria-label="Anime" aria-busy="true"></main>
+  <p class="empty" id="empty" hidden>Nothing matches. Try a different spelling or fewer filters.</p>
   <div class="loading" id="loading">Loading catalog…</div>
   <div class="sentinel" id="sentinel" aria-hidden="true"></div>
 
@@ -71,6 +76,34 @@
       </button>
     </header>
     <ol class="entry-list"></ol>
+  </section>
+
+  <!-- Sort -->
+  <section class="sheet" id="sort-sheet" aria-label="Sort" hidden>
+    <div class="sheet-grip"></div>
+    <header class="sheet-head">
+      <div><h2 class="sheet-title">Sort by</h2></div>
+      <button type="button" class="sheet-close" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </header>
+    <ul class="option-list" id="sort-list" role="menu"></ul>
+  </section>
+
+  <!-- Filter -->
+  <section class="sheet" id="filter-sheet" aria-label="Filter" hidden>
+    <div class="sheet-grip"></div>
+    <header class="sheet-head">
+      <div><h2 class="sheet-title">Filter</h2></div>
+      <button type="button" class="sheet-close" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </header>
+    <div id="filter-body"></div>
+    <div class="filter-foot">
+      <button type="button" class="big-btn secondary" id="filter-clear">Clear</button>
+      <button type="button" class="big-btn" id="filter-apply">Show titles</button>
+    </div>
   </section>
 
   <!-- Backup -->

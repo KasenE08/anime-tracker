@@ -62,6 +62,27 @@ await page.click('#sheet-backdrop', { position: { x: 20, y: 20 } });
 await page.click('#backup-btn');
 await page.waitForTimeout(300);
 await page.screenshot({ path: join(out, 'backup.png') });
+await page.click('#sheet-backdrop', { position: { x: 20, y: 20 } });
+
+// Phase 4: search, sort, filter.
+await page.fill('#search-input', 'boruto');
+await page.waitForTimeout(400);
+await page.locator('#search-input').blur();
+await settle(page);
+await page.screenshot({ path: join(out, 'search.png') });
+await page.click('#results-reset');
+await page.click('#sort-btn');
+await page.waitForTimeout(350);
+await page.screenshot({ path: join(out, 'sort.png') });
+await page.click('#sort-list [data-sort="popular"]');
+await page.click('#filter-btn');
+for (const sel of ['[data-group="format"][data-value="T"]', '[data-group="decade"][data-value="2010"]', `[data-group="genre"][data-value="0"]`]) await page.click(`#filter-body .chip${sel}`);
+await page.evaluate(() => { document.getElementById('filter-body').scrollTop = 0; });
+await page.waitForTimeout(350);
+await page.screenshot({ path: join(out, 'filter.png') });
+await page.click('#filter-apply');
+await settle(page);
+await page.screenshot({ path: join(out, 'filtered-results.png') });
 
 const land = await (await browser.newContext({ ...devices['iPhone 15 landscape'], deviceScaleFactor: 2 })).newPage();
 await land.goto('http://127.0.0.1:8767/');

@@ -230,6 +230,64 @@ body.sheet-open { overflow: hidden; }
 }
 .backup-note { margin: 4px 0 0; font-size: 13px; color: var(--muted); line-height: 1.4; }
 
+/* ---------- search / sort / filter ---------- */
+.search:focus-within { box-shadow: 3px 3px 0 var(--ink); }
+.search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.tool.active { background: var(--ink); color: #fff; }
+.tool[data-count]:not([data-count=""])::after {
+  content: attr(data-count); position: absolute; top: -7px; right: -7px; min-width: 17px; height: 17px; padding: 0 4px;
+  border-radius: 9px; background: var(--progress); color: var(--ink); border: 1.5px solid var(--ink);
+  font-size: 10px; font-weight: 800; line-height: 14px; text-align: center;
+}
+
+.results {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin: var(--pad) calc(var(--pad) + env(safe-area-inset-right)) 0 calc(var(--pad) + env(safe-area-inset-left));
+  padding: 6px 6px 6px 10px; background: #fff; border: 2px solid var(--ink);
+  font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.results[hidden], .empty[hidden] { display: none; }
+.results-reset { padding: 4px 10px; border: 2px solid var(--ink); border-radius: 3px; background: var(--progress); font-weight: 800; font-size: 12px; }
+.empty { margin: 40px 24px; text-align: center; font-family: var(--title-font); font-weight: 800; font-size: 16px; line-height: 1.4; }
+
+.option-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.option {
+  width: 100%; min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  background: #fff; border: 2px solid var(--ink); border-radius: 4px; text-align: left;
+}
+.option[aria-checked="true"] { background: var(--progress); box-shadow: 2px 2px 0 var(--ink); }
+.option-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.option-label { font-size: 16px; font-weight: 800; }
+.option-hint { font-size: 12px; color: var(--muted); }
+.option .check { width: 14px; height: 12px; margin-left: auto; flex: none; opacity: 0; stroke-width: 2.4; }
+.option[aria-checked="true"] .check { opacity: 1; }
+
+.filter-section { margin-bottom: 16px; }
+.filter-section h3 { margin: 0 0 8px; font-family: var(--title-font); font-size: 15px; font-weight: 800; }
+.filter-note { font-family: var(--font); font-size: 12px; font-weight: 400; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.chip, .year-pick {
+  height: 32px; padding: 0 11px; display: inline-flex; align-items: center;
+  background: #fff; border: 2px solid var(--ink); border-radius: 16px; font-size: 13px; font-weight: 700;
+}
+.chip[aria-pressed="true"], .year-pick.on { background: var(--ink); color: #fff; }
+.year-pick { position: relative; padding: 0; }
+.year-pick select {
+  height: 100%; padding: 0 26px 0 11px; border: 0; background: transparent; color: inherit;
+  font: inherit; font-size: 13px; font-weight: 700; -webkit-appearance: none; appearance: none;
+}
+.year-pick::after {
+  content: ''; position: absolute; right: 11px; top: 11px; width: 6px; height: 6px; pointer-events: none;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg);
+}
+/* Filter sheet: chips scroll, the Clear / Show buttons stay put at the bottom. */
+#filter-sheet:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+#filter-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 4px 4px; margin: 0 -4px; }
+.filter-foot {
+  flex: none; display: grid; grid-template-columns: 1fr 2fr; gap: 10px;
+  margin: 0 -16px; padding: 12px 16px 0; border-top: 2px solid var(--ink); background: #fff;
+}
+
 /* ---------- landscape: one-row top bar to save height ---------- */
 @media (orientation: landscape) and (max-height: 500px) {
   .topbar { display: flex; align-items: center; gap: 16px; padding-top: calc(env(safe-area-inset-top) + 6px); padding-bottom: 6px; }
