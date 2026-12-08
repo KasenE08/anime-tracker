@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 8765;
-const BASE = `http://127.0.0.1:${PORT}/`;
+const BASE = process.env.BASE_URL || `http://127.0.0.1:${PORT}/`; // BASE_URL=https://... to test the live site
 const catalog = JSON.parse(readFileSync(join(root, 'data/catalog.json'), 'utf8'));
 
 let passed = 0, failed = 0;
