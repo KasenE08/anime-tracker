@@ -157,6 +157,68 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .loading[hidden] { display: none; }
 .sentinel { height: calc(env(safe-area-inset-bottom) + 40px); }
 
+/* ---------- card feedback ---------- */
+.card { transition: transform .15s ease; }
+.card.pressing { transform: scale(.95); }
+.card.moved .cover { animation: moved .6s ease-out; }
+@keyframes moved { from { transform: scale(.9); box-shadow: 0 0 0 4px var(--progress); } }
+
+/* ---------- toast ---------- */
+.toast {
+  position: fixed; z-index: 60; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 16px);
+  transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px);
+  display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px;
+  background: var(--ink); color: #fff; border-radius: 4px; box-shadow: 4px 4px 0 rgba(0,0,0,.25);
+  font-size: 14px; font-weight: 600;
+}
+.toast[hidden] { display: none; }
+.toast.show { animation: toast-in .2s ease-out; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+.toast-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast-undo { flex: none; padding: 6px 10px; border: 2px solid #fff; border-radius: 3px; background: transparent; color: #fff; font-weight: 800; font-size: 13px; }
+.toast-undo[hidden] { display: none; }
+
+/* ---------- bottom sheets ---------- */
+body.sheet-open { overflow: hidden; }
+.sheet-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .45); }
+.sheet-backdrop[hidden], .sheet[hidden] { display: none; }
+.sheet {
+  position: fixed; z-index: 51; left: 0; right: 0; bottom: 0;
+  max-height: 85vh; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding: 8px calc(16px + env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 18px) calc(16px + env(safe-area-inset-left));
+  background: #fff; border-top: 3px solid var(--ink); border-radius: 14px 14px 0 0;
+  animation: sheet-in .22s ease-out;
+}
+@media (orientation: landscape) { .sheet { left: 50%; right: auto; width: min(560px, 100vw); transform: translateX(-50%); animation: none; } }
+@keyframes sheet-in { from { transform: translateY(30%); opacity: .5; } }
+.sheet-grip { width: 38px; height: 5px; margin: 0 auto 10px; border-radius: 3px; background: #ccc; }
+.sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.sheet-title { margin: 0; font-family: var(--title-font); font-size: 21px; font-weight: 800; line-height: 1.2; }
+.sheet-sub { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.sheet-close { flex: none; width: 34px; height: 34px; display: grid; place-items: center; background: #fff; border: 2px solid var(--ink); border-radius: 50%; }
+.sheet-close svg { width: 16px; height: 16px; stroke-width: 2.5; }
+
+.entry-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.entry { display: flex; gap: 12px; align-items: center; }
+.entry-cover { flex: none; width: 48px; aspect-ratio: 2 / 3; overflow: hidden; background: #ddd; border: 2px solid var(--ink); }
+.entry-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.entry-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.entry-title { font-family: var(--title-font); font-weight: 800; font-size: 15px; line-height: 1.25; }
+.entry-alt { font-size: 12px; color: var(--muted); }
+.entry-meta { font-size: 12px; color: var(--muted); }
+.entry-meta b { font-weight: 700; }
+.air-A { color: #15803d; }
+.air-U { color: #b45309; }
+
+.backup-actions { display: grid; gap: 10px; }
+.big-btn {
+  height: 48px; border: 2.5px solid var(--ink); border-radius: 4px; box-shadow: 3px 3px 0 var(--ink);
+  background: var(--watched); color: var(--ink); font-size: 16px; font-weight: 800;
+}
+.big-btn.secondary { background: #fff; }
+.big-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+.backup-note { margin: 4px 0 0; font-size: 13px; color: var(--muted); line-height: 1.4; }
+
 /* ---------- landscape: one-row top bar to save height ---------- */
 @media (orientation: landscape) and (max-height: 500px) {
   .topbar { display: flex; align-items: center; gap: 16px; padding-top: calc(env(safe-area-inset-top) + 6px); padding-bottom: 6px; }

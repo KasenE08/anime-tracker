@@ -102,15 +102,118 @@ try {
   check(`covers load (${covers.loaded}/${covers.n} on first screen)`, covers.loaded >= covers.n - 1);
 
   console.log('Status dropdown');
-  const firstPill = page.locator('.pill').first();
-  await firstPill.click();
+  const getCounts = () => page.$$eval('.count .n', ns => ns.map(x => +x.textContent.replace(/\D/g, '')));
+  const order = () => page.$$eval('.card', cs => cs.map(c => c.dataset.k));
+  const savedMap = () => page.evaluate(() => JSON.parse(localStorage.getItem('at.statuses.v1') || '{}'));
+  const pick = async (k, status) => {
+    await page.locator(`.card[data-k="${k}"] .pill`).click();
+    await page.click(`#status-menu button[data-status="${status}"]`);
+  };
+  // A multi-entry franchise a little way down the list.
+  const target = await page.evaluate(() => [...document.querySelectorAll('.card')].slice(20)
+    .map(c => window.__app.byKey(c.dataset.k)).find(it => it.e.length >= 3).k);
+  const targetIdx = (await order()).indexOf(String(target));
+  await page.locator(`.card[data-k="${target}"] .pill`).click();
   check('tapping the pill opens the menu', await page.isVisible('#status-menu'));
-  await page.click('#status-menu button[data-status="progress"]');
-  check('pill updates instantly', await firstPill.evaluate(p => p.dataset.status === 'progress' && p.textContent.trim() === 'In progress'));
-  const c2 = await page.$$eval('.count .n', ns => ns.map(x => +x.textContent.replace(/\D/g, '')));
-  check('counts update', c2[1] === 1 && c2[2] === n - 1, String(c2));
-  await page.locator('.cover').nth(2).click();
-  check('tapping a card does nothing', !(await page.isVisible('#status-menu')));
+  check('menu lists the 3 statuses', (await page.$$eval('#status-menu button', b => b.map(x => x.textContent.trim()))).join(',') === 'Watched,In progress,Never seen');
+  await page.click('#status-menu button[data-status="watched"]');
+  check('choosing closes the menu', !(await page.isVisible('#status-menu')));
+  check('card jumps to the Watched section (top) right away', (await order())[0] === String(target), `was #${targetIdx}`);
+  check('pill shows the new status', await page.$eval(`.card[data-k="${target}"] .pill`, p => p.dataset.status === 'watched' && p.textContent.trim() === 'Watched'));
+  let c = await getCounts();
+  check('counts update (1 watched)', c[0] === 1 && c[2] === n - 1, String(c));
+  check('toast confirms with Undo', await page.isVisible('#toast .toast-undo') && (await page.textContent('#toast .toast-text')).includes('Watched'));
+  check('saved on the device instantly', (await savedMap())[target]?.s === 'watched');
+
+  const second = (await order())[5];
+  await pick(second, 'progress');
+  check('In progress goes after Watched', (await order()).slice(0, 2).join() === [target, second].join());
+
+  const third = (await order())[8];
+  const thirdIdx = 8;
+  await pick(third, 'watched');
+  await page.click('#toast .toast-undo');
+  check('Undo puts the card back', (await order())[thirdIdx] === third && !(third in await savedMap()));
+
+  await page.locator('.cover').nth(4).click();
+  check('tapping a card does nothing', !(await page.isVisible('#status-menu')) && !(await page.isVisible('#group-sheet')));
+
+  console.log('Saved on device');
+  await page.reload();
+  await page.waitForSelector('.card');
+  check('statuses survive closing and reopening the app', (await order()).slice(0, 2).join() === [target, second].join());
+  c = await getCounts();
+  check('counts survive reopening', c[0] === 1 && c[1] === 1 && c[2] === n - 2, String(c));
+  await pick(second, 'never');
+  check('setting Never seen moves it back into A-Z', (await order()).indexOf(second) > 1);
+
+  // A refresh merged franchises: an old key that is now an entry inside another card still applies.
+  const moved = await page.evaluate(() => {
+    const g = window.__app.items.find(it => it.e.length >= 2 && it.e.some(e => e.id !== it.k));
+    const old = g.e.find(e => e.id !== g.k).id;
+    localStorage.setItem('at.statuses.v1', JSON.stringify({ [old]: { s: 'progress', t: 1 } }));
+    return { old: String(old), k: String(g.k) };
+  });
+  await page.reload();
+  await page.waitForSelector('.card');
+  const afterMove = await savedMap();
+  check('old saved keys are mapped onto the current card', (await page.evaluate(k => window.__app.byKey(k).status, moved.k)) === 'progress');
+  check('storage is rewritten with the current key', afterMove[moved.k]?.s === 'progress' && !(moved.old in afterMove));
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector('.card');
+
+  console.log('Long press');
+  const multi = await page.evaluate(() => [...document.querySelectorAll('.card')].map(c => window.__app.byKey(c.dataset.k)).find(it => it.e.length >= 3));
+  const coverBox = await page.locator(`.card[data-k="${multi.k}"] .cover`).boundingBox();
+  const cx = coverBox.x + coverBox.width / 2, cy = coverBox.y + coverBox.height / 2;
+  await page.mouse.move(cx, cy); await page.mouse.down(); await page.waitForTimeout(200); await page.mouse.up();
+  check('a quick tap does not open the group', !(await page.isVisible('#group-sheet')));
+  await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx, cy + 40, { steps: 4 }); await page.waitForTimeout(600); await page.mouse.up();
+  check('dragging (scrolling) cancels the long press', !(await page.isVisible('#group-sheet')));
+  await page.mouse.move(cx, cy); await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up();
+  check('long-press opens the group view', await page.isVisible('#group-sheet'));
+  check('group view shows the franchise name', (await page.textContent('#group-sheet .sheet-title')) === multi.t);
+  const rows = await page.$$eval('#group-sheet .entry', r => r.map(x => x.querySelector('.entry-title').textContent));
+  check(`group view lists every entry (${rows.length}/${multi.e.length})`, rows.length === multi.e.length && multi.e.every(e => rows.includes(e.t)));
+  check('entries show format, year and airing status', /^(Series|Movie)( · \d{4})? · (Finished|Airing|Upcoming)$/.test((await page.textContent('#group-sheet .entry-meta')).trim()));
+  check('long-press did not change the status', (await page.evaluate(k => window.__app.byKey(k).status, multi.k)) === 'never');
+  await page.click('#sheet-backdrop', { position: { x: 20, y: 20 } });
+  check('tapping outside closes the group view', !(await page.isVisible('#group-sheet')));
+
+  console.log('Backup');
+  await pick(target, 'watched');
+  await pick(second, 'progress');
+  await page.click('#backup-btn');
+  check('backup button opens export/import', await page.isVisible('#export-btn') && await page.isVisible('#import-btn'));
+  check('backup sheet shows what is saved', (await page.textContent('#backup-summary')).startsWith('1 watched · 1 in progress'));
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-btn')]);
+  const backupPath = await download.path();
+  const backup = JSON.parse(readFileSync(backupPath, 'utf8'));
+  check('export creates a dated backup file', /^anime-tracker-backup-\d{4}-\d{2}-\d{2}\.json$/.test(download.suggestedFilename()));
+  check('backup file holds the statuses', backup.app === 'anime-tracker' && backup.statuses[target]?.s === 'watched' && backup.statuses[second]?.s === 'progress');
+
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector('.card');
+  check('statuses cleared before import', (await getCounts())[0] === 0);
+  let dialogText = '';
+  page.once('dialog', d => { dialogText = d.message(); d.accept(); });
+  await page.click('#backup-btn');
+  await page.setInputFiles('#import-file', backupPath);
+  await page.waitForFunction(() => document.querySelector('.count .n').textContent === '1');
+  check('import asks before replacing', dialogText.startsWith('Restore 2 marked titles'));
+  c = await getCounts();
+  check('import restores statuses and counts', c[0] === 1 && c[1] === 1, String(c));
+  check('import restores order', (await order()).slice(0, 2).join() === [target, second].join());
+  check('imported statuses are saved', (await savedMap())[target]?.s === 'watched');
+
+  page.once('dialog', d => { dialogText = d.message(); d.accept(); });
+  await page.click('#backup-btn');
+  await page.setInputFiles('#import-file', { name: 'notes.json', mimeType: 'application/json', buffer: Buffer.from('{"hello":1}') });
+  await page.waitForTimeout(300);
+  check('a wrong file is rejected with a message', dialogText.includes('isn’t an Anime Tracker backup') && (await getCounts())[0] === 1);
+  await page.click('#sheet-backdrop', { position: { x: 20, y: 20 } }).catch(() => {});
 
   console.log('Landscape layout');
   const land = await browser.newContext({ ...devices['iPhone 15 landscape'] });

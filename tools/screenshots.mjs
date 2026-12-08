@@ -38,6 +38,31 @@ await page.locator('.pill').nth(9).click();
 await page.waitForTimeout(250);
 await page.screenshot({ path: join(out, 'portrait-dropdown.png') });
 
+// Phase 3: mark a few franchises, show the toast, the long-press group view and the backup sheet.
+const mark = async (title, status) => {
+  await page.evaluate(t => {
+    while (![...document.querySelectorAll('.card')].some(c => c.querySelector('.card-title').textContent === t) && window.__app.shown < window.__app.view.length) window.__app.renderMore();
+  }, title);
+  await page.locator('.card', { has: page.locator('.card-title', { hasText: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) }).first().locator('.pill').click();
+  await page.click(`#status-menu button[data-status="${status}"]`);
+};
+for (const [t, s] of [['Naruto', 'watched'], ['Dragon Ball', 'watched'], ['Attack on Titan', 'watched'], ['ONE PIECE', 'progress'], ['JUJUTSU KAISEN', 'progress'], ['Death Note', 'watched']]) await mark(t, s);
+await page.evaluate(() => scrollTo(0, 0));
+await settle(page);
+await page.screenshot({ path: join(out, 'marked-with-toast.png') });
+
+const naruto = page.locator('.card', { has: page.locator('.card-title', { hasText: /^Naruto$/ }) }).locator('.cover');
+const nb = await naruto.boundingBox();
+await page.mouse.move(nb.x + nb.width / 2, nb.y + nb.height / 2);
+await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up();
+await page.waitForFunction(() => [...document.querySelectorAll('#group-sheet img')].every(i => i.complete), null, { timeout: 20000 }).catch(() => {});
+await page.waitForTimeout(300);
+await page.screenshot({ path: join(out, 'long-press-group.png') });
+await page.click('#sheet-backdrop', { position: { x: 20, y: 20 } });
+await page.click('#backup-btn');
+await page.waitForTimeout(300);
+await page.screenshot({ path: join(out, 'backup.png') });
+
 const land = await (await browser.newContext({ ...devices['iPhone 15 landscape'], deviceScaleFactor: 2 })).newPage();
 await land.goto('http://127.0.0.1:8767/');
 await land.waitForSelector('.card');

@@ -1,4 +1,6 @@
 // Anime Tracker app.
+import * as store from './store.js';
+
 const STATUSES = [
   { id: 'watched', label: 'Watched' },
   { id: 'progress', label: 'In progress' },
@@ -6,39 +8,62 @@ const STATUSES = [
 ];
 const STATUS_RANK = { watched: 0, progress: 1, never: 2 };
 const LABEL = Object.fromEntries(STATUSES.map(s => [s.id, s.label]));
+const AIRING = { F: 'Finished', A: 'Airing', U: 'Upcoming' };
+const FORMAT = { T: 'Series', M: 'Movie' };
 const CHEVRON = '<svg class="chev" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4"/></svg>';
-const BATCH = 120; // cards added per scroll step
+const BATCH = 120;        // cards added per scroll step
+const LONG_PRESS_MS = 450;
 
 const $ = sel => document.querySelector(sel);
 const grid = $('#grid');
 const menu = $('#status-menu');
 
 let catalog = null;
-let items = [];          // one per franchise group
+let items = [];           // one per franchise group: catalog fields + status + changedAt
 let byKey = new Map();
-let view = [];           // items in display order
-let shown = 0;           // how many of `view` are in the DOM
+let orphans = {};         // saved statuses for franchises not in the current catalog (kept, not shown)
+let view = [];            // items in display order
+let shown = 0;            // how many of `view` are in the DOM
 
 // ---------- data ----------
 async function loadCatalog() {
   const res = await fetch('data/catalog.json');
   if (!res.ok) throw new Error(`catalog ${res.status}`);
   catalog = await res.json();
-  items = catalog.groups.map(g => ({ ...g, status: 'never' }));
+  items = catalog.groups.map(g => ({ ...g, status: 'never', changedAt: 0 }));
   byKey = new Map(items.map(it => [String(it.k), it]));
+}
+
+function applySaved() {
+  const groupOfEntry = new Map();
+  for (const it of items) for (const e of it.e) groupOfEntry.set(String(e.id), String(it.k));
+  const saved = store.loadSaved();
+  const { statuses, changed } = store.resolve(saved, byKey, groupOfEntry);
+  orphans = {};
+  for (const [k, v] of Object.entries(saved)) if (!byKey.has(k) && !groupOfEntry.has(k)) orphans[k] = v;
+  for (const [k, v] of statuses) {
+    const it = byKey.get(k);
+    it.status = v.s;
+    it.changedAt = v.t;
+  }
+  if (changed) persist(); // rewrite keys that moved after a catalog refresh
+}
+
+function persist() {
+  const out = { ...orphans };
+  for (const it of items) if (it.changedAt) out[it.k] = { s: it.status, t: it.changedAt };
+  store.save(out);
 }
 
 const coverUrl = path => (!path ? '' : path.startsWith('http') ? path : catalog.coverBase + path);
 
-// ---------- rendering ----------
+// ---------- ordering ----------
 // A-Z ignores leading punctuation, so ".hack//SIGN" sorts under H and '"Parade" de Satie' under P.
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true, ignorePunctuation: true });
+// Default sort: Watched > In progress > Never seen, then A-Z.
+const compare = (a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || collator.compare(a.t, b.t) || a.k - b.k;
 
-function sortDefault(list) {
-  // Default sort: Watched > In progress > Never seen, then A-Z.
-  return [...list].sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || collator.compare(a.t, b.t));
-}
-
+// ---------- rendering ----------
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -59,8 +84,15 @@ function cardHtml(item) {
   </article>`;
 }
 
+const cardEl = item => cardHtmlToEl(cardHtml(item));
+function cardHtmlToEl(html) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html.trim();
+  return tpl.content.firstElementChild;
+}
+
 function render() {
-  view = sortDefault(items);
+  view = [...items].sort(compare);
   shown = 0;
   grid.innerHTML = '';
   renderMore();
@@ -72,6 +104,30 @@ function renderMore() {
   const next = view.slice(shown, shown + BATCH);
   grid.insertAdjacentHTML('beforeend', next.map(cardHtml).join(''));
   shown += next.length;
+}
+
+// Move one card to its new place in the order (the "jump to its section" behaviour).
+// The existing card element is moved, so its cover doesn't have to load again.
+function reposition(item) {
+  view.splice(view.indexOf(item), 1);
+  let el = grid.querySelector(`.card[data-k="${item.k}"]`);
+  if (el) { el.remove(); shown--; }
+  let lo = 0, hi = view.length; // binary search for the insertion point
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (compare(view[mid], item) < 0) lo = mid + 1; else hi = mid; }
+  view.splice(lo, 0, item);
+  if (lo > shown) return; // lands below the rendered part of the list; it appears when you scroll there
+  if (el) {
+    const pill = el.querySelector('.pill');
+    pill.dataset.status = item.status;
+    pill.querySelector('.pill-label').textContent = LABEL[item.status];
+    el.classList.remove('moved');
+    void el.offsetWidth; // restart the highlight animation
+  } else {
+    el = cardEl(item);
+  }
+  grid.insertBefore(el, grid.children[lo] || null);
+  shown++;
+  el.classList.add('moved');
 }
 
 // Add more cards as you get near the bottom.
@@ -88,11 +144,45 @@ grid.addEventListener('error', e => {
 }, true);
 
 function updateCounts() {
-  const counts = { watched: 0, progress: 0, never: 0 };
-  for (const it of items) counts[it.status]++;
+  const counts = store.countStatuses(items);
   for (const s of STATUSES) document.querySelector(`.count[data-status="${s.id}"] .n`).textContent = counts[s.id].toLocaleString();
   $('#total').textContent = `${items.length.toLocaleString()} titles`;
 }
+
+// ---------- changing a status ----------
+function setStatus(item, status, { toast = true } = {}) {
+  if (item.status === status) return;
+  const before = { status: item.status, changedAt: item.changedAt };
+  item.status = status;
+  item.changedAt = Date.now();
+  persist();
+  updateCounts();
+  reposition(item);
+  if (toast) showToast(`“${item.t}” → ${LABEL[status]}`, () => {
+    item.status = before.status;
+    item.changedAt = before.changedAt;
+    persist();
+    updateCounts();
+    reposition(item);
+  });
+}
+
+// ---------- toast with undo ----------
+let toastTimer = 0;
+function showToast(text, undo) {
+  const el = $('#toast');
+  el.querySelector('.toast-text').textContent = text;
+  const btn = el.querySelector('.toast-undo');
+  btn.hidden = !undo;
+  btn.onclick = () => { undo?.(); hideToast(); };
+  el.hidden = false;
+  el.classList.remove('show');
+  void el.offsetWidth; // restart the animation
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 4000);
+}
+function hideToast() { $('#toast').hidden = true; }
 
 // ---------- status dropdown ----------
 let openPill = null;
@@ -139,11 +229,8 @@ menu.addEventListener('click', e => {
   const opt = e.target.closest('button[data-status]');
   if (!opt || !openPill) return;
   const item = byKey.get(openPill.closest('.card').dataset.k);
-  item.status = opt.dataset.status;
-  openPill.dataset.status = item.status;
-  openPill.querySelector('.pill-label').textContent = LABEL[item.status];
-  updateCounts();
   closeMenu();
+  setStatus(item, opt.dataset.status);
 });
 
 document.addEventListener('pointerdown', e => {
@@ -155,10 +242,120 @@ window.addEventListener('scroll', () => {
 }, { passive: true });
 window.addEventListener('resize', closeMenu);
 
+// ---------- long press: everything inside a group ----------
+let pressTimer = 0, pressStart = null, longPressHeld = false, swallowUntil = 0;
+
+// Lifting the finger after a long-press must not count as a tap (on the card, or on the sheet that opened under it).
+window.addEventListener('pointerup', () => { if (longPressHeld) { longPressHeld = false; swallowUntil = Date.now() + 350; } }, true);
+document.addEventListener('click', e => { if (Date.now() < swallowUntil) { swallowUntil = 0; e.stopPropagation(); e.preventDefault(); } }, true);
+
+grid.addEventListener('pointerdown', e => {
+  const card = e.target.closest('.card');
+  if (!card || e.target.closest('.pill') || e.button > 0) return;
+  pressStart = { x: e.clientX, y: e.clientY, card };
+  card.classList.add('pressing');
+  pressTimer = setTimeout(() => {
+    card.classList.remove('pressing');
+    longPressHeld = true;
+    openGroup(byKey.get(card.dataset.k));
+    pressStart = null;
+  }, LONG_PRESS_MS);
+});
+const cancelPress = () => {
+  clearTimeout(pressTimer);
+  pressStart?.card.classList.remove('pressing');
+  pressStart = null;
+};
+grid.addEventListener('pointermove', e => {
+  if (pressStart && Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > 10) cancelPress();
+});
+grid.addEventListener('pointerup', cancelPress);
+grid.addEventListener('pointercancel', cancelPress);
+window.addEventListener('scroll', cancelPress, { passive: true });
+grid.addEventListener('contextmenu', e => { if (e.target.closest('.card')) e.preventDefault(); });
+
+function openGroup(item) {
+  closeMenu();
+  const entries = [...item.e].sort((a, b) => (a.y || 9999) - (b.y || 9999) || a.id - b.id);
+  const sheet = $('#group-sheet');
+  sheet.querySelector('.sheet-title').textContent = item.t;
+  const series = entries.filter(e => e.f === 'T').length, movies = entries.length - series;
+  sheet.querySelector('.sheet-sub').textContent = [
+    series && `${series} series`, movies && `${movies} movie${movies > 1 ? 's' : ''}`, AIRING[item.a],
+  ].filter(Boolean).join(' · ');
+  sheet.querySelector('.entry-list').innerHTML = entries.map(e => {
+    const src = coverUrl(e.c);
+    const alt = e.r && e.r !== e.t ? `<span class="entry-alt">${escapeHtml(e.r)}</span>` : '';
+    return `<li class="entry">
+      <div class="entry-cover">${src ? `<img src="${escapeHtml(src)}" alt="" decoding="async" crossorigin="anonymous">` : ''}</div>
+      <div class="entry-text">
+        <span class="entry-title">${escapeHtml(e.t)}</span>${alt}
+        <span class="entry-meta">${FORMAT[e.f]}${e.y ? ` · ${e.y}` : ''} · <b class="air-${e.a}">${AIRING[e.a]}</b></span>
+      </div>
+    </li>`;
+  }).join('');
+  openSheet('group-sheet');
+}
+
+// ---------- sheets ----------
+function openSheet(id) {
+  hideToast();
+  $('#sheet-backdrop').hidden = false;
+  const s = document.getElementById(id);
+  s.hidden = false;
+  s.scrollTop = 0;
+  document.body.classList.add('sheet-open');
+}
+function closeSheets() {
+  $('#sheet-backdrop').hidden = true;
+  for (const s of document.querySelectorAll('.sheet')) s.hidden = true;
+  document.body.classList.remove('sheet-open');
+}
+$('#sheet-backdrop').addEventListener('click', closeSheets);
+for (const b of document.querySelectorAll('.sheet-close')) b.addEventListener('click', closeSheets);
+
+// ---------- backup: export / import ----------
+$('#backup-btn').addEventListener('click', () => {
+  closeMenu();
+  const c = store.countStatuses(items);
+  $('#backup-summary').textContent =
+    `${c.watched.toLocaleString()} watched · ${c.progress.toLocaleString()} in progress are saved on this phone.`;
+  openSheet('backup-sheet');
+});
+
+$('#export-btn').addEventListener('click', async () => {
+  const result = await store.deliverFile(store.backupFile(items));
+  if (result !== 'cancelled') { closeSheets(); showToast('Backup file created'); }
+});
+
+$('#import-btn').addEventListener('click', () => $('#import-file').click());
+$('#import-file').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const { saved, exportedAt } = store.parseBackup(await file.text());
+    const n = Object.values(saved).filter(v => v.s !== 'never').length;
+    const when = exportedAt ? ` from ${new Date(exportedAt).toLocaleDateString()}` : '';
+    if (!confirm(`Restore ${n} marked titles${when}? This replaces the statuses on this phone.`)) return;
+    store.save(saved);
+    for (const it of items) { it.status = 'never'; it.changedAt = 0; }
+    applySaved();
+    render();
+    window.scrollTo(0, 0);
+    closeSheets();
+    showToast(`Restored ${n} titles`);
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
 // ---------- boot ----------
 async function boot() {
   try {
     await loadCatalog();
+    applySaved();
+    store.requestPersistence();
     $('#loading').hidden = true;
     grid.setAttribute('aria-busy', 'false');
     render();
@@ -175,4 +372,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 // Exposed for automated tests.
-window.__app = { get items() { return items; }, get view() { return view; }, get shown() { return shown; }, renderMore };
+window.__app = {
+  get items() { return items; }, get view() { return view; }, get shown() { return shown; },
+  renderMore, byKey: k => byKey.get(String(k)),
+};
