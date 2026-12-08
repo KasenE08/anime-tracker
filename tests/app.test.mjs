@@ -277,8 +277,8 @@ try {
   ts = await field('t');
   check('Z–A', ts.every((t, i) => i === 0 || coll.compare(ts[i - 1], t) >= 0));
   await sortBy('newest');
-  let v = await field('yLast');
-  check('Newest (latest release first, undated last)', sortedBy(v, -1) && nullsLast(v));
+  let v = await field('y');
+  check('Newest (by first release, undated last)', sortedBy(v, -1) && nullsLast(v));
   await sortBy('oldest');
   v = await field('y');
   check('Oldest (first release first)', sortedBy(v, 1) && nullsLast(v) && v[0] === Math.min(...catalog.groups.map(g => g.y).filter(Boolean)));

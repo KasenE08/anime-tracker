@@ -70,8 +70,8 @@ const SORTS = [
   { id: 'status', label: 'Status', hint: 'Watched, then In progress, then Never seen', cmp: byStatus },
   { id: 'az', label: 'A–Z', cmp: az },
   { id: 'za', label: 'Z–A', cmp: (a, b) => az(b, a) },
-  { id: 'newest', label: 'Newest', hint: 'Most recent release in the franchise', cmp: (a, b) => desc(a.yLast, b.yLast) || az(a, b) },
-  { id: 'oldest', label: 'Oldest', hint: 'First release in the franchise', cmp: (a, b) => asc(a.y, b.y) || az(a, b) },
+  { id: 'newest', label: 'Newest', hint: 'By first release, newest first', cmp: (a, b) => desc(a.y, b.y) || az(a, b) },
+  { id: 'oldest', label: 'Oldest', hint: 'By first release, oldest first', cmp: (a, b) => asc(a.y, b.y) || az(a, b) },
   { id: 'popular', label: 'Popularity', hint: 'Most AniList members first', cmp: (a, b) => desc(a.p, b.p) || az(a, b) },
   { id: 'score', label: 'AniList score', hint: 'Highest rated first', cmp: (a, b) => desc(a.s, b.s) || az(a, b) },
   { id: 'recent', label: 'Recently changed', hint: 'Last status you changed first', cmp: (a, b) => desc(a.changedAt || null, b.changedAt || null) || byStatus(a, b) },
@@ -103,7 +103,6 @@ function indexItem(it) {
   const years = it.e.map(e => e.y).filter(Boolean);
   it.years = new Set(years);
   it.decades = new Set(years.map(decadeOf));
-  it.yLast = years.length ? Math.max(...years) : null;
 }
 
 const filterCount = () => {
